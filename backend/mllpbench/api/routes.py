@@ -22,7 +22,7 @@ from mllpbench.router.narratives import ROUTE_NARRATIVES
 from mllpbench.router.profiles import PROFILES
 from mllpbench.seg_catalog.registry import catalog_summary, list_catalog
 from mllpbench.settings import HOST_PORT, STATIC_DIR
-from mllpbench.store.repos import MessageRepo, PatientRepo, QueueStatsRepo, RejectRepo
+from mllpbench.store.repos import BatchRepo, MessageRepo, PatientRepo, QueueStatsRepo, RejectRepo
 
 
 class LoginBody(BaseModel):
@@ -38,6 +38,8 @@ class IngestTextBody(BaseModel):
 class IngestBytesBody(BaseModel):
     b64: str
     source_facility: str = "LAB"
+    batch_key: str | None = None
+    expected_frames: int | None = Field(default=None, ge=1)
 
 
 def create_app() -> FastAPI:
@@ -111,6 +113,14 @@ def create_app() -> FastAPI:
         depth = MessageRepo(store).count_in_transit()
         stats["depth"] = depth
         stats["soft_green"] = depth < int(stats.get("soft_limit", 500))
+        batch_repo = BatchRepo(store)
+        counts = batch_repo.counts()
+        rejected_n = int(counts.get("batch_rejected", 0))
+        # 入站状态栏的批控灯与批控账本同源：有连坐批或存在假绿即显红，绝不假绿
+        stats["batch_rejected"] = rejected_n
+        stats["batch_complete"] = int(counts.get("batch_complete", 0))
+        stats["batch_false_green"] = batch_repo.any_false_green()
+        stats["batch_green"] = rejected_n == 0 and not batch_repo.any_false_green()
         return stats
 
     @app.get("/api/messages")
@@ -129,6 +139,22 @@ def create_app() -> FastAPI:
     def rejects(user: dict = Depends(require_user)):
         store = get_store()
         return {"rows": RejectRepo(store).recent()}
+
+    @app.get("/api/batches")
+    def batches(user: dict = Depends(require_user)):
+        """批控账本：批聚凑齐面 / 落地主表 / 入站状态栏三处同源取数。"""
+        store = get_store()
+        repo = BatchRepo(store)
+        rows = repo.recent()
+        for row in rows:
+            row["status_label"] = STATUS_LABELS.get(row["status"], row["status"])
+        counts = repo.counts()
+        return {
+            "rows": rows,
+            "counts": counts,
+            "false_green": repo.any_false_green(),
+            "green_only_when_complete": not repo.any_false_green(),
+        }
 
     @app.get("/api/archive")
     def archive(user: dict = Depends(require_user)):
@@ -155,10 +181,28 @@ def create_app() -> FastAPI:
     def ingest_bytes(body: IngestBytesBody, user: dict = Depends(require_user)):
         raw = base64.b64decode(body.b64.encode("ascii"))
         pipe = IngestPipeline(get_store())
-        reports = pipe.ingest_bytes(raw, source_facility=body.source_facility)
+        result = pipe.ingest_batch(
+            raw,
+            source_facility=body.source_facility,
+            batch_key=body.batch_key,
+            expected_frames=body.expected_frames,
+        )
         return {
             "ok": True,
-            "reports": [item.__dict__ for item in reports],
+            "reports": [item.__dict__ for item in result.reports],
+            "batch": {
+                "batch_key": result.batch_key,
+                "releasable": result.releasable,
+                "complete": result.complete,
+                "light": result.light,
+                "reason": result.reason,
+                "frame_count": result.frame_count,
+                "expected_frames": result.expected_frames,
+                "landed_delta": result.landed_delta,
+                "reject_id": result.reject_id,
+                "issues": result.issues,
+                "half_frame_hex": result.half_frame_hex,
+            },
             "hex_preview": hex_dump(raw, max_bytes=256),
         }
 

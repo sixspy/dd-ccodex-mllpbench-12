@@ -36,8 +36,11 @@
           <ul class="timeline">
             <li v-for="row in rows" :key="row.id">
               <strong>{{ row.control_id || '（无控制号）' }}</strong>
-              <span>{{ row.reason }}</span>
+              <span :class="row.reason === 'half_batch_missing_eb_cr' ? 'pill danger' : 'pill warn'">{{ row.reason }}</span>
               <small>{{ row.created_at }}</small>
+              <small v-if="row.reason === 'half_batch_missing_eb_cr'" class="half-frame-detail">
+                半截批流整批连坐留证：{{ row.detail }}
+              </small>
             </li>
           </ul>
         </div>

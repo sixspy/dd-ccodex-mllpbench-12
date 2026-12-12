@@ -53,3 +53,13 @@ python scripts/count_loc.py
 ## 切口空桩（段型目录）
 
 共 15 个 slug，见 `ops/plans/50-52_系统存储_畸形字节流_三仓切口规划.md` 中 `51-mllpbench` 表；`wired()` 均为 `false`，供后续功能题埋雷。
+## 切口 12 · BAT · batch_half_flush（已接线 · 甲路径回滚批）
+
+主链路「MLLP 半截批流禁提前升落地册」，落账口径全院唯一、半途不换口：
+
+- 同一批 MLLP 多帧封包流，只要末帧缺失结束定界 `0x1C 0x0D`（含仅有 `0x1C` 缺 `0x0D`）形成半截批流，**整批连坐作废**，正式落地册零增、绝不提前落槽。
+- 半截残帧由 `framing/batch_gate.py` 判定后剥离，持久化进**拒收廊**留证，批控账本 `batch_ledger` 记红灯。
+- 齐套批（定界完备且条数达申报值）才放行，逐帧正常落正式落地册，双册各自记账。
+- 批聚凑齐面、落地主表、入站状态栏三处同源：`GET /api/batches` 的 `false_green` 与 `GET /api/queue/stats` 的 `batch_green` 同取批控账本，任一处假绿即失败。
+- 并发两路半截批流经进程内闸门串行化，双方均零净增；连续半截批解码压测内存尖峰不越线、进程零崩溃。
+- 样本：`fixtures/bytes/ml_bat_12_half.b64`（半截）、`ml_bat_12_full.b64`（齐套）；测试：`tests/test_batch_half_flush.py`。

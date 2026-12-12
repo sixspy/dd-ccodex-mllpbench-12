@@ -56,6 +56,22 @@
         body: JSON.stringify({ text: text, source_facility: facility || "LAB" }),
       });
     },
+    ingestBytes: function (b64, facility, batchKey, expectedFrames) {
+      const payload = { b64: b64, source_facility: facility || "LAB" };
+      if (batchKey) {
+        payload.batch_key = batchKey;
+      }
+      if (expectedFrames) {
+        payload.expected_frames = expectedFrames;
+      }
+      return request("/api/ingest/bytes", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    batches: function () {
+      return request("/api/batches");
+    },
     ingestSample: function () {
       return request("/api/ingest/sample_oru", { method: "POST", body: "{}" });
     },

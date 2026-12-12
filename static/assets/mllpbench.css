@@ -342,3 +342,33 @@ th {
 .mt-2 { margin-top: 1rem; }
 .mb-1 { margin-bottom: 0.5rem; }
 .mb-2 { margin-bottom: 1rem; }
+/* 切口 12 · 批控凑齐面与假绿红灯 */
+.pill.danger {
+  background: #4d1f24;
+  color: #ffc9c9;
+}
+
+.batch-console {
+  border: 1px solid var(--border);
+}
+
+.batch-console h3,
+.batch-console h4 {
+  margin: 0.4rem 0;
+}
+
+.batch-console input {
+  max-width: 320px;
+}
+
+.batch-verdict {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.75rem;
+  background: #121c28;
+  border-radius: 8px;
+  border-left: 3px solid var(--warn);
+}
+
+.batch-console table {
+  margin-top: 0.5rem;
+}

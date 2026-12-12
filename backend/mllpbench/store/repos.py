@@ -134,5 +134,98 @@ class RejectRepo:
         )
 
 
+class BatchRepo:
+    """批控账本：每批 MLLP 多帧封包一行，齐套/连坐同源记账。"""
+
+    def __init__(self, store: SqliteStore) -> None:
+        self.store = store
+
+    def upsert(self, row: dict) -> int:
+        now = datetime.now(timezone.utc).isoformat()
+        existing = self.by_key(row["batch_key"])
+        if existing is None:
+            cur = self.store.execute(
+                """
+                INSERT INTO batch_ledger (
+                    batch_key, status, light, reason, expected_frames,
+                    frame_count, byte_size, leftover_bytes, landed_message_ids,
+                    half_frame_hex, issues_json, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    row["batch_key"],
+                    row["status"],
+                    row["light"],
+                    row["reason"],
+                    row.get("expected_frames", 0),
+                    row.get("frame_count", 0),
+                    row.get("byte_size", 0),
+                    row.get("leftover_bytes", 0),
+                    row.get("landed_message_ids", "[]"),
+                    row.get("half_frame_hex", ""),
+                    row.get("issues_json", "[]"),
+                    now,
+                    now,
+                ),
+            )
+            return int(cur.lastrowid)
+        self.store.execute(
+            """
+            UPDATE batch_ledger SET
+                status = ?, light = ?, reason = ?, expected_frames = ?,
+                frame_count = ?, byte_size = ?, leftover_bytes = ?,
+                landed_message_ids = ?, half_frame_hex = ?, issues_json = ?,
+                updated_at = ?
+            WHERE batch_key = ?
+            """,
+            (
+                row["status"],
+                row["light"],
+                row["reason"],
+                row.get("expected_frames", 0),
+                row.get("frame_count", 0),
+                row.get("byte_size", 0),
+                row.get("leftover_bytes", 0),
+                row.get("landed_message_ids", "[]"),
+                row.get("half_frame_hex", ""),
+                row.get("issues_json", "[]"),
+                now,
+                row["batch_key"],
+            ),
+        )
+        return int(existing["id"])
+
+    def by_key(self, batch_key: str) -> dict | None:
+        return self.store.fetchone(
+            "SELECT * FROM batch_ledger WHERE batch_key = ? ORDER BY id DESC LIMIT 1",
+            (batch_key,),
+        )
+
+    def recent(self, limit: int = 40) -> list[dict]:
+        return self.store.fetchall(
+            "SELECT * FROM batch_ledger ORDER BY id DESC LIMIT ?",
+            (limit,),
+        )
+
+    def counts(self) -> dict:
+        rows = self.store.fetchall(
+            "SELECT status, COUNT(*) AS c FROM batch_ledger GROUP BY status"
+        )
+        out: dict[str, int] = {}
+        for row in rows:
+            out[str(row["status"])] = int(row["c"])
+        return out
+
+    def any_false_green(self) -> bool:
+        """核验假绿：状态非齐套却挂绿灯，即三处不同源。"""
+        row = self.store.fetchone(
+            """
+            SELECT COUNT(*) AS c FROM batch_ledger
+            WHERE light = 'green' AND status != 'batch_complete'
+            """
+        )
+        return bool(row and int(row["c"]) > 0)
+
+
 def dumps_issues(issues: list[str]) -> str:
     return json.dumps(issues, ensure_ascii=False)

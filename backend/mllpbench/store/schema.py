@@ -64,4 +64,23 @@ CREATE TABLE IF NOT EXISTS queue_stats (
     soft_limit INTEGER NOT NULL DEFAULT 500,
     hard_limit INTEGER NOT NULL DEFAULT 800
 );
+
+CREATE TABLE IF NOT EXISTS batch_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_key TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL,
+    light TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    expected_frames INTEGER NOT NULL DEFAULT 0,
+    frame_count INTEGER NOT NULL DEFAULT 0,
+    byte_size INTEGER NOT NULL DEFAULT 0,
+    leftover_bytes INTEGER NOT NULL DEFAULT 0,
+    landed_message_ids TEXT NOT NULL DEFAULT '[]',
+    half_frame_hex TEXT NOT NULL DEFAULT '',
+    issues_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_batch_status ON batch_ledger(status);
 """
